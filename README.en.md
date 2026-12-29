@@ -2,7 +2,15 @@
 
 # Gemma 3 12B | Temple guide
 
+## Code overview
+
 The Bongeunsa guide project used domain conversations about Buddhist terminology and destinations. This repository covers LoRA training and the path from an adapter to a local GGUF model.
+
+**Contribution** · The training pipeline verifies the prompt prefix after chat templating and drops examples that lose every answer token during truncation. Only answer tokens contribute to the loss.
+
+[`supervision.py`](supervision.py) · [`train_lora.py`](train_lora.py) · [`merge_adapter.py`](merge_adapter.py) · [`convert_gguf.py`](convert_gguf.py)
+
+[Architecture](#system-architecture) · [Quick start](#quick-start)
 
 ## System architecture
 
@@ -54,6 +62,31 @@ flowchart TB
 | [Training](train_lora.py) | Masked examples | Only answer positions contribute to the objective. Truncation can leave no target tokens. |
 | [Export](convert_gguf.py) | Merged checkpoint | Create the F16 intermediate before quantization. Compare the same question across adapter, merged and quantized models. |
 
+## Quick start
+
+<details>
+<summary>Get this branch</summary>
+
+```bash
+git clone --branch main --single-branch https://github.com/KIM-WAN-TAE/gemma-lora-gguf.git
+cd gemma-lora-gguf
+```
+
+</details>
+
+**Python 3.12** · From the repository root
+
+```bash
+python3 -m unittest discover -s tests -v
+python3 convert_gguf.py --help
+```
+
+Expect `OK` after 3 tests. The converter then prints its arguments without loading a checkpoint.
+
+### Run the full workflow
+
+Set the paths below and supply an authorized model and JSONL. Run `python3 train_lora.py`, `python3 inference_lora.py`, `python3 merge_adapter.py` and `python3 inference_merged.py` in order. Compare the same prompt before exporting with `python3 convert_gguf.py --llama-dir /path/to/llama.cpp`.
+
 ## Check whether a target survives truncation
 
 Both rows start with the same prompt. The second has no answer left after truncation, so it is excluded. The IDs are illustrative.
@@ -83,10 +116,3 @@ PY
 | [Export](convert_gguf.py) | Convert to F16 with llama.cpp and quantize to Q4_K_M. Compare with [merged inference](inference_merged.py). |
 
 Override [paths.py](paths.py) with `MODEL_DIR`, `DATA_PATH`, `ADAPTER_DIR` and `MERGED_DIR`. Training requires authorized model access, your JSONL data, CUDA, PyTorch, Transformers, PEFT, Datasets and bitsandbytes. Weights and training conversations are external. No response accuracy or latency benchmark is included.
-
-## Local checks
-
-```bash
-python3 -m unittest discover -s tests -v
-python3 convert_gguf.py --help
-```

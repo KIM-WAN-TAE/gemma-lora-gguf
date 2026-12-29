@@ -2,7 +2,15 @@
 
 # Gemma 3 12B | 봉은사 안내 로봇
 
+## 코드 개요
+
 방문객이 묻는 불교 용어와 공간 안내 질문에 답할 수 있도록 대화 예시를 정리하고 Gemma 3 12B에 LoRA를 적용했습니다. 이 저장소는 대화 모델 학습부터 로컬 추론용 GGUF 변환까지를 다룹니다.
+
+**주요 기여** · 대화 템플릿을 적용한 뒤 프롬프트 토큰이 전체 입력의 앞부분과 일치하는지 검사했습니다. 길이 제한으로 정답이 모두 잘린 샘플은 제외해 학습 손실이 답변에만 걸리게 했습니다.
+
+[`supervision.py`](supervision.py) · [`train_lora.py`](train_lora.py) · [`merge_adapter.py`](merge_adapter.py) · [`convert_gguf.py`](convert_gguf.py)
+
+[아키텍처](#system-architecture) · [빠른 실행](#빠른-실행)
 
 ## System architecture
 
@@ -54,6 +62,31 @@ flowchart TB
 | [Training](train_lora.py) | Masked examples | Only answer positions contribute to the objective. Truncation can leave no target tokens. |
 | [Export](convert_gguf.py) | Merged checkpoint | Create the F16 intermediate before quantization. Compare the same question across adapter, merged and quantized models. |
 
+## 빠른 실행
+
+<details>
+<summary>이 브랜치 내려받기</summary>
+
+```bash
+git clone --branch main --single-branch https://github.com/KIM-WAN-TAE/gemma-lora-gguf.git
+cd gemma-lora-gguf
+```
+
+</details>
+
+**Python 3.12** · 저장소 루트에서 실행합니다.
+
+```bash
+python3 -m unittest discover -s tests -v
+python3 convert_gguf.py --help
+```
+
+3개 테스트가 통과하면 `OK`가 표시됩니다. 변환기 사용법까지 출력되며 모델을 읽지 않습니다.
+
+### 실제 구동 조건과 순서
+
+아래 경로를 설정하고 허가된 모델과 JSONL을 준비합니다. `python3 train_lora.py` → `python3 inference_lora.py` → `python3 merge_adapter.py` → `python3 inference_merged.py` 순으로 같은 질문을 비교한 뒤 `python3 convert_gguf.py --llama-dir /path/to/llama.cpp`로 내보냅니다.
+
 ## 정답이 남아 있는지 확인하기
 
 같은 질문이라도 잘린 문장에 답변 토큰이 남지 않으면 학습에서 제외합니다. 토큰 번호는 설명용입니다.
@@ -83,10 +116,3 @@ PY
 | [배포](convert_gguf.py) | llama.cpp로 F16 중간 파일을 만들고 Q4_K_M으로 양자화합니다. [병합본 추론](inference_merged.py)과 별도로 비교할 수 있습니다. |
 
 경로는 [paths.py](paths.py)에서 관리합니다. `MODEL_DIR`, `DATA_PATH`, `ADAPTER_DIR`, `MERGED_DIR`로 교체할 수 있습니다. 학습에는 접근 권한이 있는 모델, 자체 JSONL, CUDA 환경과 PyTorch·Transformers·PEFT·Datasets·bitsandbytes가 필요합니다. 데이터와 가중치는 배포하지 않습니다. 응답 정확도나 지연 시간의 정량 비교는 포함하지 않습니다.
-
-## 로컬 검증
-
-```bash
-python3 -m unittest discover -s tests -v
-python3 convert_gguf.py --help
-```
