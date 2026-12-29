@@ -6,25 +6,34 @@
 
 ## System architecture
 
-The pipeline checks which tokens carry loss before training. Separate adapter and merged inference scripts make it possible to inspect each transition before quantization.
+The training script masks prompt tokens and discards examples without an answer. Only the merged checkpoint enters GGUF conversion.
 
-[![Fine-tuning a temple guide](docs/architecture/system.svg)](docs/architecture/system.svg)
+[![Completion-only LoRA training and GGUF export](docs/architecture/system.svg)](docs/architecture/system.svg)
 
 <details>
-<summary>Mermaid 다이어그램 펼치기</summary>
+<summary>View the Mermaid diagram</summary>
 
 ```mermaid
-flowchart TD
-A["Prompt and completion in JSONL"] --> B["Chat template and tokenizer"]
-B --> C{"Prompt prefix matches?"}
-C -->|No| X["Raise alignment error"]
-C -->|Yes| D["Mask prompt labels with -100"]
-D --> E["Exclude samples with no target"]
-E --> F["Gemma 3 12B with LoRA"]
-F --> G["Adapter inference"]
-F --> H["Merge into base model"]
-H --> I["Merged inference"]
-H --> J["F16 GGUF to Q4_K_M"]
+flowchart TB
+    A(["JSONL · Prompt + completion"])
+    B["Chat template + tokenizer · Encode prompt and full conversation"]
+    C{"completion_labels · Nonempty prompt matches prefix?"}
+    D(["ValueError · Prefix mismatch"])
+    E["has_target · Prompt = −100 · keep answer tokens"]
+    G["Gemma 3 · 12B + LoRA · train_lora.py · completion-only loss"]
+    H(["Inference with adapter · inference_lora.py"])
+    I["merge_adapter.py · Base model + LoRA"]
+    J(["Merged inference · inference_merged.py"])
+    K(["GGUF export · F16 → Q4_K_M"])
+    A -->|"messages"| B
+    B -->|"prompt_ids · full_ids"| C
+    C -->|"no"| D
+    C -->|"yes"| E
+    E -->|"labels"| G
+    G -->|"adapter + base"| H
+    G -->|"adapter + base"| I
+    I -->|"checkpoint"| J
+    I -->|"convert_gguf.py"| K
 ```
 
 </details>
