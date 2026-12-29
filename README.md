@@ -8,6 +8,11 @@
 
 The pipeline checks which tokens carry loss before training. Separate adapter and merged inference scripts make it possible to inspect each transition before quantization.
 
+[![Fine-tuning a temple guide](docs/architecture/system.svg)](docs/architecture/system.svg)
+
+<details>
+<summary>Mermaid 다이어그램 펼치기</summary>
+
 ```mermaid
 flowchart TD
 A["Prompt and completion in JSONL"] --> B["Chat template and tokenizer"]
@@ -21,6 +26,8 @@ F --> H["Merge into base model"]
 H --> I["Merged inference"]
 H --> J["F16 GGUF to Q4_K_M"]
 ```
+
+</details>
 
 ### Component interfaces
 
