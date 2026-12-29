@@ -1,14 +1,22 @@
-**한국어** · [English](README.en.md)　 /　[전체 프로젝트](https://github.com/KIM-WAN-TAE)　 /　[CI](https://github.com/KIM-WAN-TAE/gemma-lora-gguf/actions/workflows/checks.yml)
+**한국어** · [English](README.en.md)　 /　[전체 프로젝트](https://github.com/KIM-WAN-TAE?tab=repositories)　 /　[CI](https://github.com/KIM-WAN-TAE/gemma-lora-gguf/actions/workflows/checks.yml)
 
 # Gemma 3 12B | 봉은사 안내 로봇
 
-## 코드 개요
+## 언제 사용하나요?
 
-방문객이 묻는 불교 용어와 공간 안내 질문에 답할 수 있도록 대화 예시를 정리하고 Gemma 3 12B에 LoRA를 적용했습니다. 이 저장소는 대화 모델 학습부터 로컬 추론용 GGUF 변환까지를 다룹니다.
+봉은사 안내 로봇이 방문객의 질문에 답하도록 Gemma 3 12B를 학습하고, 로컬 장비에서 실행할 수 있는 파일로 변환합니다. 전체 모델을 다시 학습하는 대신 작은 추가 가중치인 LoRA 어댑터를 학습합니다.
 
-**주요 기여** · 대화 템플릿을 적용한 뒤 프롬프트 토큰이 전체 입력의 앞부분과 일치하는지 검사했습니다. 길이 제한으로 정답이 모두 잘린 샘플은 제외해 학습 손실이 답변에만 걸리게 했습니다.
+> **예시** · 질문이 두 토큰, 답변이 두 토큰이면 학습 정답은 `[-100, -100, 31, 32]`처럼 만듭니다. 모델은 질문을 읽지만 점수는 답변 두 토큰에서만 계산합니다.
 
-[`supervision.py`](supervision.py) · [`train_lora.py`](train_lora.py) · [`merge_adapter.py`](merge_adapter.py) · [`convert_gguf.py`](convert_gguf.py)
+## 핵심 기능과 동작 원리
+
+| 기능별 코드 | 처리 방식과 결과 |
+| --- | --- |
+| [학습 데이터](supervision.py) | 질문이 전체 대화 앞부분과 정확히 일치하는지 확인합니다. 길이 제한으로 답변이 모두 사라진 샘플은 제외합니다. |
+| [모델 조정](train_lora.py) | 답변 부분의 오차로 어댑터를 학습하고 병합 전후에 같은 질문을 넣어 변화를 비교합니다. |
+| [로컬 배포](convert_gguf.py) | 병합한 모델을 GGUF로 변환한 뒤 Q4_K_M으로 양자화해 가중치 저장 공간을 줄입니다. |
+
+**주요 기여** · 학습할 답변이 남아 있는지 모델을 불러오기 전에 검사할 수 있게 했습니다. 아래 검사는 데이터 처리 규칙을 확인하며 답변 품질은 따로 평가해야 합니다.
 
 [아키텍처](#system-architecture) · [빠른 실행](#빠른-실행)
 
@@ -54,13 +62,18 @@ flowchart TB
 
 </details>
 
-### Component interfaces
+<details>
+<summary>Component interfaces and source files</summary>
 
 | Component | Input | Output and design decision |
 | --- | --- | --- |
 | [Supervision](supervision.py) | Full IDs and prompt IDs | For `[11,12,31,32]` and `[11,12]`, labels become `[-100,-100,31,32]`. These are illustrative token IDs. |
 | [Training](train_lora.py) | Masked examples | Only answer positions contribute to the objective. Truncation can leave no target tokens. |
 | [Export](convert_gguf.py) | Merged checkpoint | Create the F16 intermediate before quantization. Compare the same question across adapter, merged and quantized models. |
+
+[`supervision.py`](supervision.py) · [`train_lora.py`](train_lora.py) · [`merge_adapter.py`](merge_adapter.py) · [`convert_gguf.py`](convert_gguf.py)
+
+</details>
 
 ## 빠른 실행
 

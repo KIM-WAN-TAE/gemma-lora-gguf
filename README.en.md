@@ -1,14 +1,22 @@
-[한국어](README.md) · **English**　 /　[All projects](https://github.com/KIM-WAN-TAE/KIM-WAN-TAE/blob/main/README.en.md)　 /　[CI](https://github.com/KIM-WAN-TAE/gemma-lora-gguf/actions/workflows/checks.yml)
+[한국어](README.md) · **English**　 /　[All projects](https://github.com/KIM-WAN-TAE?tab=repositories)　 /　[CI](https://github.com/KIM-WAN-TAE/gemma-lora-gguf/actions/workflows/checks.yml)
 
 # Gemma 3 12B | Temple guide
 
-## Code overview
+## When to use it
 
-The Bongeunsa guide project used domain conversations about Buddhist terminology and destinations. This repository covers LoRA training and the path from an adapter to a local GGUF model.
+This project adapts Gemma 3 12B to answer visitor questions at Bongeunsa Temple and packages the result for local use. LoRA trains a small set of additional weights while the base model stays fixed.
 
-**Contribution** · The training pipeline verifies the prompt prefix after chat templating and drops examples that lose every answer token during truncation. Only answer tokens contribute to the loss.
+> **Example** · For two question tokens followed by two answer tokens, the labels look like `[-100, -100, 31, 32]`. The model sees the question, but only the two answer tokens count toward the loss.
 
-[`supervision.py`](supervision.py) · [`train_lora.py`](train_lora.py) · [`merge_adapter.py`](merge_adapter.py) · [`convert_gguf.py`](convert_gguf.py)
+## How it works
+
+| Source by feature | What the code does |
+| --- | --- |
+| [Prepare](supervision.py) | Check that the question tokens match the conversation prefix. Drop samples whose answers disappear during truncation. |
+| [Adapt](train_lora.py) | Train the adapter on answer tokens. Compare the same question before and after merging the adapter. |
+| [Package](convert_gguf.py) | Convert the merged model to GGUF and quantize it to Q4_K_M to reduce weight storage. |
+
+**My contribution** · I made target validation independent of model loading. The checks below cover data preparation. Answer quality requires a separate evaluation.
 
 [Architecture](#system-architecture) · [Quick start](#quick-start)
 
@@ -54,13 +62,18 @@ flowchart TB
 
 </details>
 
-### Component interfaces
+<details>
+<summary>Component interfaces and source files</summary>
 
 | Component | Input | Output and design decision |
 | --- | --- | --- |
 | [Supervision](supervision.py) | Full IDs and prompt IDs | For `[11,12,31,32]` and `[11,12]`, labels become `[-100,-100,31,32]`. These are illustrative token IDs. |
 | [Training](train_lora.py) | Masked examples | Only answer positions contribute to the objective. Truncation can leave no target tokens. |
 | [Export](convert_gguf.py) | Merged checkpoint | Create the F16 intermediate before quantization. Compare the same question across adapter, merged and quantized models. |
+
+[`supervision.py`](supervision.py) · [`train_lora.py`](train_lora.py) · [`merge_adapter.py`](merge_adapter.py) · [`convert_gguf.py`](convert_gguf.py)
+
+</details>
 
 ## Quick start
 
