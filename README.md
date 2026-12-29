@@ -4,6 +4,51 @@
 
 방문객이 묻는 불교 용어와 공간 안내 질문에 답할 수 있도록 대화 예시를 정리하고 Gemma 3 12B에 LoRA를 적용했습니다. 이 저장소는 대화 모델 학습부터 로컬 추론용 GGUF 변환까지를 다룹니다.
 
+## System architecture
+
+The pipeline checks which tokens carry loss before training. Separate adapter and merged inference scripts make it possible to inspect each transition before quantization.
+
+```mermaid
+flowchart TD
+A["Prompt and completion in JSONL"] --> B["Chat template and tokenizer"]
+B --> C{"Prompt prefix matches?"}
+C -->|No| X["Raise alignment error"]
+C -->|Yes| D["Mask prompt labels with -100"]
+D --> E["Exclude samples with no target"]
+E --> F["Gemma 3 12B with LoRA"]
+F --> G["Adapter inference"]
+F --> H["Merge into base model"]
+H --> I["Merged inference"]
+H --> J["F16 GGUF to Q4_K_M"]
+```
+
+### Component interfaces
+
+| Component | Input | Output and design decision |
+| --- | --- | --- |
+| [Supervision](supervision.py) | Full IDs and prompt IDs | For `[11,12,31,32]` and `[11,12]`, labels become `[-100,-100,31,32]`. These are illustrative token IDs. |
+| [Training](train_lora.py) | Masked examples | Only answer positions contribute to the objective. Truncation can leave no target tokens. |
+| [Export](convert_gguf.py) | Merged checkpoint | Create the F16 intermediate before quantization. Compare the same question across adapter, merged and quantized models. |
+
+## 정답이 남아 있는지 확인하기
+
+같은 질문이라도 잘린 문장에 답변 토큰이 남지 않으면 학습에서 제외합니다. 토큰 번호는 설명용입니다.
+
+```bash
+python3 - <<'PY'
+from supervision import completion_labels, has_target
+prompt = [11, 12]
+for ids in ([11, 12, 31, 32], [11, 12]):
+    labels = completion_labels(ids, prompt)
+    print(labels, has_target({"labels": labels}))
+PY
+```
+
+```text
+[-100, -100, 31, 32] True
+[-100, -100] False
+```
+
 ## 학습에서 배포까지
 
 | 단계 | 설계 |
@@ -14,7 +59,6 @@
 | [배포](convert_gguf.py) | llama.cpp로 F16 중간 파일을 만들고 Q4_K_M으로 양자화합니다. [병합본 추론](inference_merged.py)과 별도로 비교할 수 있습니다. |
 
 경로는 [paths.py](paths.py)에서 관리합니다. `MODEL_DIR`, `DATA_PATH`, `ADAPTER_DIR`, `MERGED_DIR`로 교체할 수 있습니다. 학습에는 접근 권한이 있는 모델, 자체 JSONL, CUDA 환경과 PyTorch·Transformers·PEFT·Datasets·bitsandbytes가 필요합니다. 데이터와 가중치는 배포하지 않습니다. 응답 정확도나 지연 시간의 정량 비교는 포함하지 않습니다.
-
 
 ## 로컬 검증
 
