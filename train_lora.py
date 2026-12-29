@@ -28,9 +28,9 @@ from peft import LoraConfig, get_peft_model, TaskType
 # ──────────────────────────────────────────────────────────────
 # 1) 환경 설정
 SEED          = 42
-MODEL_DIR     = "/home/temp_id/LLM/models--google--gemma-3-12b-it/snapshots/96b6f1eccf38110c56df3a15bffe176da04bfd80"
-DATA_PATH     = "/home/temp_id/LLM/budda_output_0828_cleaned.jsonl"
-OUTPUT_DIR    = "./gemma3_lora_fixed"
+from paths import MODEL_DIR, DATA_PATH, OUTPUT_DIR
+from supervision import completion_labels, has_target
+
 MAX_LEN       = 512
 GRAD_ACCUM    = 8
 PER_DEVICE_BS = 2
@@ -120,11 +120,7 @@ def preprocess_function(examples):
         full_ids = full_encoded["input_ids"][i]
         prompt_ids = prompt_encoded["input_ids"][i]
 
-        label = full_ids.copy()
-        prompt_len = min(len(prompt_ids), len(full_ids))
-        for j in range(prompt_len):
-            label[j] = -100
-        labels.append(label)
+        labels.append(completion_labels(full_ids, prompt_ids))
 
     return {
         "input_ids": full_encoded["input_ids"],
@@ -150,6 +146,7 @@ train_dataset = train_dataset.map(
     remove_columns=train_dataset.column_names,
     desc="전처리 중(train)"
 )
+train_dataset = train_dataset.filter(has_target)
 print(f"[INFO] 전처리 후 Train: {len(train_dataset)}")
 
 print("[+] 데이터 전처리 중…(eval)")
@@ -159,10 +156,11 @@ eval_dataset = eval_dataset.map(
     remove_columns=eval_dataset.column_names,
     desc="전처리 중(eval)"
 )
+eval_dataset = eval_dataset.filter(has_target)
 print(f"[INFO] 전처리 후 Eval: {len(eval_dataset)}")
 
-if len(train_dataset) == 0:
-    raise RuntimeError("전처리 후 학습 데이터가 0개입니다. 전처리/입력 포맷을 확인하세요.")
+if not len(train_dataset) or not len(eval_dataset):
+    raise RuntimeError("학습 또는 평가 분할에 정답 토큰이 없습니다. 전처리/입력 포맷을 확인하세요.")
 
 # ──────────────────────────────────────────────────────────────
 # 5) 데이터 콜레이터

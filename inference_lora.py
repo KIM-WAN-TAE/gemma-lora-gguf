@@ -11,8 +11,7 @@ import time
 import gc
 
 # 경로 설정
-BASE_MODEL_PATH = "/home/temp_id/LLM/models--google--gemma-3-12b-it/snapshots/96b6f1eccf38110c56df3a15bffe176da04bfd80"
-ADAPTER_PATH = "/home/temp_id/sLLM/gemma3_lora_fixed/checkpoint-1062"
+from paths import MODEL_DIR as BASE_MODEL_PATH, ADAPTER_DIR as ADAPTER_PATH
 
 # 전역 캐시
 _cached_model = None

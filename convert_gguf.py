@@ -1,84 +1,71 @@
+"""Convert a merged Hugging Face checkpoint to Q4_K_M with llama.cpp."""
+
+import argparse
 import os
-import sys
-import subprocess
+from pathlib import Path
 import shutil
-from llama_cpp import Llama
+import subprocess
+import sys
+import tempfile
 
-# ====== 경로 설정 ======
-LLAMA_CPP_DIR = "/home/temp_id/llama.cpp"
-CONVERT_SCRIPT = os.path.join(LLAMA_CPP_DIR, "convert_hf_to_gguf.py")
+from paths import MERGED_DIR
 
-# quantize 실행파일 후보들 (버전에 따라 이름/위치가 다를 수 있음)
-QUANT_CANDIDATES = [
-    os.path.join(LLAMA_CPP_DIR, "build", "bin", "llama-quantize"),
-    os.path.join(LLAMA_CPP_DIR, "build", "bin", "quantize"),
-    shutil.which("llama-quantize") or "",  # PATH에 있다면
-    shutil.which("quantize") or "",
-]
-QUANT_BIN = next((p for p in QUANT_CANDIDATES if p and os.path.exists(p)), None)
 
-# ====== 모델 입출력 ======
-SRC_MODEL = "/home/temp_id/sLLM/gemma3-12b-it-buddha-merged_0910"             # HF 형식 병합 모델 폴더
-TEMP_FILE = "./gemma3-f16.gguf"           # 중간 산출물(F16 GGUF)
-OUT_FILE  = "./gemma3-0910_budda.gguf"  # 최종 양자화 GGUF
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--llama-dir", type=Path, default=os.getenv("LLAMA_CPP_DIR", "llama.cpp")
+    )
+    parser.add_argument("--model", type=Path, default=MERGED_DIR)
+    parser.add_argument("--output", type=Path, default=Path("model-q4_k_m.gguf"))
+    parser.add_argument(
+        "--test", action="store_true", help="Run one local llama-cpp-python completion"
+    )
+    args = parser.parse_args()
+    converter = args.llama_dir / "convert_hf_to_gguf.py"
+    candidates = [
+        args.llama_dir / "build/bin" / name for name in ("llama-quantize", "quantize")
+    ]
+    binary = next(
+        (p for p in candidates if p.is_file() and os.access(p, os.X_OK)),
+        shutil.which("llama-quantize"),
+    )
+    if (
+        not binary
+        or not converter.is_file()
+        or not (args.model / "config.json").is_file()
+    ):
+        parser.error("Check the merged checkpoint and llama.cpp build paths")
+    if args.output.exists():
+        parser.error("Output already exists. Choose a new path")
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=args.output.parent) as tmp:
+        fp16 = Path(tmp) / "model-f16.gguf"
+        result = Path(tmp) / "model-q4.gguf"
+        subprocess.run(
+            [
+                sys.executable,
+                converter,
+                args.model,
+                "--outfile",
+                fp16,
+                "--outtype",
+                "f16",
+            ],
+            check=True,
+        )
+        subprocess.run([binary, fp16, result, "Q4_K_M"], check=True)
+        result.rename(args.output)
+    if args.test:
+        from llama_cpp import Llama
 
-# ====== Step 0: quantize 바이너리 확인 ======
-if QUANT_BIN is None:
-    print("❌ quantize 실행파일을 찾지 못했습니다.")
-    print("   먼저 빌드하세요:")
-    print("     cd /home/temp_id/llama.cpp && mkdir -p build && cd build")
-    print("     cmake .. -DLLAMA_CUBLAS=ON  # GPU 사용 시")
-    print("     cmake --build . -j")
-    sys.exit(1)
+        model = Llama(model_path=str(args.output), n_ctx=4096, n_gpu_layers=-1)
+        print(
+            model.create_completion(prompt="안녕하세요", max_tokens=48, temperature=0)[
+                "choices"
+            ][0]["text"]
+        )
 
-# 실행 권한 보정
-if not os.access(QUANT_BIN, os.X_OK):
-    os.chmod(QUANT_BIN, 0o755)
 
-print("🔎 using quantize binary ->", QUANT_BIN)
-
-# ====== Step 1: HF -> F16 GGUF 변환 ======
-print("🚀 Step 1: Hugging Face 모델을 F16 GGUF로 변환 시작")
-cmd_convert = [
-    sys.executable, CONVERT_SCRIPT,
-    SRC_MODEL,
-    "--outfile", TEMP_FILE,
-    "--outtype", "f16",         # F16으로 변환
-]
-result = subprocess.run(cmd_convert, capture_output=True, text=True)
-if result.returncode != 0:
-    print("❌ 변환 실패. STDOUT / STDERR 확인")
-    print(f"====== STDOUT ======\n{result.stdout}\n====== STDERR ======\n{result.stderr}")
-    sys.exit(1)
-print(f"✅ F16 변환 완료: {TEMP_FILE}")
-
-# ====== Step 2: F16 -> Q4_K_M 양자화 ======
-print("\n🚀 Step 2: F16 GGUF 파일을 Q4_K_M으로 양자화 시작")
-cmd_quantize = [
-    QUANT_BIN,
-    TEMP_FILE,
-    OUT_FILE,
-    "Q4_K_M",                   # 양자화 타입
-]
-result = subprocess.run(cmd_quantize, capture_output=True, text=True)
-if result.returncode != 0:
-    print("❌ 양자화 실패. STDOUT / STDERR 확인")
-    print(f"====== STDOUT ======\n{result.stdout}\n====== STDERR ======\n{result.stderr}")
-    sys.exit(1)
-print(f"✅ 양자화 완료: {OUT_FILE}")
-
-# ====== Step 3: 변환된 GGUF 로드 테스트 ======
-print("\n🚀 변환된 GGUF 로드 테스트")
-if not os.path.isfile(OUT_FILE):
-    print("❌ 변환된 GGUF 파일을 찾을 수 없습니다.")
-    sys.exit(1)
-
-# GPU 전체 오프로딩: n_gpu_layers=-1 (GPU 빌드 필요)
-llm = Llama(model_path=OUT_FILE, n_ctx=4096, n_gpu_layers=-1)
-
-prompt = "Who is Mariya Sha?\n"
-# llama_cpp 최신 API 호환: create_completion 사용 권장
-resp = llm.create_completion(prompt=prompt, max_tokens=48, temperature=0.0)
-print("\n====== 모델 출력 ======")
-print(resp["choices"][0]["text"])
-print("=======================")
+if __name__ == "__main__":
+    main()

@@ -6,9 +6,7 @@ from peft import PeftModel
 import os
 
 # --- 경로 설정 ---
-MODEL_DIR = "/home/temp_id/LLM/models--google--gemma-3-12b-it/snapshots/96b6f1eccf38110c56df3a15bffe176da04bfd80"
-ADAPTER_DIR = "/home/temp_id/sLLM/gemma3_lora_fixed/checkpoint-1062"
-SAVE_DIR = "/home/temp_id/sLLM/gemma3-12b-it-buddha-merged_0910"
+from paths import MODEL_DIR, ADAPTER_DIR, MERGED_DIR as SAVE_DIR
 
 os.makedirs(SAVE_DIR, exist_ok=True)
 

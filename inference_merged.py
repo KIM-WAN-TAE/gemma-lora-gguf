@@ -9,7 +9,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 import time
 
 # --- 설정 ---
-MERGED_MODEL_PATH = "/home/temp_id/sLLM/gemma3-12b-it-buddha-merged_0910" 
+from paths import MERGED_DIR as MERGED_MODEL_PATH
 
 def main():
     print("="*50)
@@ -104,4 +104,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
