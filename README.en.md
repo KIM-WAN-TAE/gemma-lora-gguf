@@ -6,7 +6,7 @@ The Bongeunsa guide project used domain conversations about Buddhist terminology
 
 ## System architecture
 
-The training script masks prompt tokens and discards examples without an answer. Only the merged checkpoint enters GGUF conversion.
+**Which words does the model learn to predict?** The training script masks the question and scores only the answer. If truncation removes the entire answer, it skips that example. After training, you can test the adapter directly or merge it into Gemma before converting to GGUF.
 
 [![Completion-only LoRA training and GGUF export](docs/architecture/system.svg)](docs/architecture/system.svg)
 
@@ -15,16 +15,24 @@ The training script masks prompt tokens and discards examples without an answer.
 
 ```mermaid
 flowchart TB
-    A(["JSONL · Prompt + completion"])
-    B["Chat template + tokenizer · Encode prompt and full conversation"]
-    C{"completion_labels · Nonempty prompt matches prefix?"}
-    D(["ValueError · Prefix mismatch"])
-    E["has_target · Prompt = −100 · keep answer tokens"]
-    G["Gemma 3 · 12B + LoRA · train_lora.py · completion-only loss"]
+    A(["Training examples · JSONL · Question and answer"])
+    B["Chat template and tokenizer · Encode the question alone and the full exchange"]
+    C{"completion_labels · Does the conversation start with the prompt IDs?"}
+    D(["ValueError · Missing or mismatched prompt"])
+    E{"has_target · Mask prompt with −100 and keep answers"}
+    G["Gemma 3 · 12B + LoRA · train_lora.py · learn from answer tokens"]
     H(["Inference with adapter · inference_lora.py"])
     I["merge_adapter.py · Base model + LoRA"]
     J(["Merged inference · inference_merged.py"])
-    K(["GGUF export · F16 → Q4_K_M"])
+    K(["GGUF export · Convert to F16, then quantize to Q4_K_M"])
+    classDef source fill:#f2f5f9,stroke:#728399,color:#2b435e,stroke-width:2px
+    class A source
+    classDef operation fill:#ebf4ff,stroke:#447bbc,color:#123f77,stroke-width:2px
+    class B,G,I operation
+    classDef decision fill:#fff5dc,stroke:#b7761a,color:#7a4505,stroke-width:2px
+    class C,D,E decision
+    classDef result fill:#e4f7f1,stroke:#238270,color:#085949,stroke-width:2px
+    class H,J,K result
     A -->|"messages"| B
     B -->|"prompt_ids · full_ids"| C
     C -->|"no"| D
