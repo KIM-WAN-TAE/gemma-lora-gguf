@@ -24,9 +24,9 @@ This project adapts Gemma 3 12B to answer visitor questions at Bongeunsa Temple 
 
 [한국어](README.md#시스템-아키텍처) · **English**
 
-The pipeline learns to answer visitor questions from Bongeunsa Temple dialogues and exports the tuned model as a single file for local inference.
+Gemma reads the entire conversation, but **only answer tokens contribute to the loss**. Training skips examples whose answers were truncated away. Merging the LoRA weights into the base model produces a single file for local inference after conversion.
 
-[![Gemma 3 · From temple dialogues to a local model](docs/architecture/system.svg)](docs/architecture/system.svg)
+[![Gemma 3 · Answer-only training and GGUF export](docs/architecture/system.svg)](docs/architecture/system.svg)
 
 <details>
 <summary>How each step works</summary>

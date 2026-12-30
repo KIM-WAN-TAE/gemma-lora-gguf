@@ -26,9 +26,9 @@
 
 **한국어** · [English](README.en.md#system-architecture)
 
-봉은사 안내용 대화에서 답변을 만드는 법을 학습하고, 그 결과를 로컬 추론용 파일 하나로 내보냅니다.
+Gemma는 질문과 답변을 모두 읽지만 **답변 토큰에서만 학습 오차를 계산**합니다. 길이 제한으로 답변이 전부 잘린 대화는 제외하고, 학습한 LoRA 가중치는 기본 모델에 합쳐 로컬 실행용 파일 하나로 만듭니다.
 
-[![Gemma 3 · 봉은사 안내 대화에서 로컬 모델까지](docs/architecture/system.ko.svg)](docs/architecture/system.ko.svg)
+[![Gemma 3 · 답변 토큰 학습과 GGUF 배포](docs/architecture/system.ko.svg)](docs/architecture/system.ko.svg)
 
 <details>
 <summary>단계별 동작 설명</summary>
