@@ -18,16 +18,25 @@
 
 **주요 기여** · 학습할 답변이 남아 있는지 모델을 불러오기 전에 검사할 수 있게 했습니다. 아래 검사는 데이터 처리 규칙을 확인하며 답변 품질은 따로 평가해야 합니다.
 
-[아키텍처](#system-architecture) · [빠른 실행](#빠른-실행)
+[아키텍처](#시스템-아키텍처) · [빠른 실행](#빠른-실행)
 
-## System architecture
+<a name="system-architecture"></a>
 
-**Which words does the model learn to predict?** The training script masks the question and scores only the answer. If truncation removes the entire answer, it skips that example. After training, you can test the adapter directly or merge it into Gemma before converting to GGUF.
+## 시스템 아키텍처
 
-[![Completion-only LoRA training and GGUF export](docs/architecture/system.svg)](docs/architecture/system.svg)
+**한국어** · [English](README.en.md#system-architecture)
+
+봉은사 안내용 대화에서 답변을 만드는 법을 학습하고, 그 결과를 로컬 추론용 파일 하나로 내보냅니다.
+
+1. **학습 대상 분리** · 질문만 변환한 토큰이 전체 대화의 시작 부분과 일치하는지 확인합니다. 질문 위치의 정답을 `-100`으로 바꾸면 모델은 질문을 읽되 답변에서만 오차를 계산합니다.
+2. **어댑터 학습** · 길이를 제한한 뒤 답변 토큰이 하나도 남지 않은 예시는 버립니다. 남은 대화로 Gemma 3 12B에 붙인 작은 LoRA 가중치를 학습합니다.
+3. **병합과 비교** · 기본 모델에 어댑터를 연결해 바로 추론하거나 두 가중치를 합쳐 독립 모델을 만듭니다. 같은 질문을 양쪽에 넣으면 병합 과정에서 답변이 달라졌는지 확인할 수 있습니다.
+4. **로컬 배포** · 병합한 모델을 F16 GGUF로 변환한 뒤 Q4_K_M으로 양자화합니다. 로컬 실행기는 이 파일을 읽으므로 어댑터를 따로 불러올 필요가 없습니다.
+
+[![Gemma 3 12B | 봉은사 안내 로봇 시스템 구성과 데이터 흐름](docs/architecture/system.svg)](docs/architecture/system.svg)
 
 <details>
-<summary>View the Mermaid diagram</summary>
+<summary>Mermaid 구조도 보기</summary>
 
 ```mermaid
 flowchart TB
@@ -63,15 +72,15 @@ flowchart TB
 </details>
 
 <details>
-<summary>Component interfaces and source files</summary>
+<summary>관련 소스와 인터페이스</summary>
 
-| Component | Input | Output and design decision |
+| 구성 요소 | 입력 | 처리와 출력 |
 | --- | --- | --- |
-| [Supervision](supervision.py) | Full IDs and prompt IDs | For `[11,12,31,32]` and `[11,12]`, labels become `[-100,-100,31,32]`. These are illustrative token IDs. |
-| [Training](train_lora.py) | Masked examples | Only answer positions contribute to the objective. Truncation can leave no target tokens. |
-| [Export](convert_gguf.py) | Merged checkpoint | Create the F16 intermediate before quantization. Compare the same question across adapter, merged and quantized models. |
+| [정답 구성](supervision.py) | 전체 토큰과 질문 토큰 | 질문 두 토큰에 대한 정답은 `-100` 두 개로 채웁니다. |
+| [학습](train_lora.py) | 질문을 제외한 정답 | 길이 제한 후 답변이 남은 예제에서만 오차를 계산합니다. |
+| [내보내기](convert_gguf.py) | 병합한 체크포인트 | F16 중간 파일을 만든 뒤 양자화합니다. 같은 질문으로 변환 전후를 비교하세요. |
 
-[`supervision.py`](supervision.py) · [`train_lora.py`](train_lora.py) · [`merge_adapter.py`](merge_adapter.py) · [`convert_gguf.py`](convert_gguf.py)
+[`supervision.py`](supervision.py) · [`train_lora.py`](train_lora.py) · [`convert_gguf.py`](convert_gguf.py) · [`merge_adapter.py`](merge_adapter.py)
 
 </details>
 

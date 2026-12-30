@@ -22,7 +22,14 @@ This project adapts Gemma 3 12B to answer visitor questions at Bongeunsa Temple 
 
 ## System architecture
 
-**Which words does the model learn to predict?** The training script masks the question and scores only the answer. If truncation removes the entire answer, it skips that example. After training, you can test the adapter directly or merge it into Gemma before converting to GGUF.
+[한국어](README.md#시스템-아키텍처) · **English**
+
+The pipeline learns to answer visitor questions from Bongeunsa Temple dialogues and exports the tuned model as a single file for local inference.
+
+1. **Identify the answer** · Verify that the prompt tokens match the start of the full conversation. Set their labels to `-100` so the model reads the question but incurs loss only on the answer.
+2. **Train the adapter** · Drop examples with no answer tokens left after truncation. Use the remaining conversations to train a small set of LoRA weights attached to Gemma 3 12B.
+3. **Check the merge** · Run the base model with the adapter attached or merge both into a standalone checkpoint. Compare answers to the same question before and after merging.
+4. **Export for local use** · Convert the merged checkpoint to F16 GGUF and quantize it to Q4_K_M. A local runtime loads that file without a separate adapter.
 
 [![Completion-only LoRA training and GGUF export](docs/architecture/system.svg)](docs/architecture/system.svg)
 
