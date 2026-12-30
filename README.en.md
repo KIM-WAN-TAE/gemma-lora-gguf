@@ -26,15 +26,20 @@ This project adapts Gemma 3 12B to answer visitor questions at Bongeunsa Temple 
 
 The pipeline learns to answer visitor questions from Bongeunsa Temple dialogues and exports the tuned model as a single file for local inference.
 
+[![Gemma 3 · From temple dialogues to a local model](docs/architecture/system.svg)](docs/architecture/system.svg)
+
+<details>
+<summary>How each step works</summary>
+
 1. **Identify the answer** · Verify that the prompt tokens match the start of the full conversation. Set their labels to `-100` so the model reads the question but incurs loss only on the answer.
 2. **Train the adapter** · Drop examples with no answer tokens left after truncation. Use the remaining conversations to train a small set of LoRA weights attached to Gemma 3 12B.
 3. **Check the merge** · Run the base model with the adapter attached or merge both into a standalone checkpoint. Compare answers to the same question before and after merging.
 4. **Export for local use** · Convert the merged checkpoint to F16 GGUF and quantize it to Q4_K_M. A local runtime loads that file without a separate adapter.
 
-[![Completion-only LoRA training and GGUF export](docs/architecture/system.svg)](docs/architecture/system.svg)
+</details>
 
 <details>
-<summary>View the Mermaid diagram</summary>
+<summary>View detailed flow · Mermaid</summary>
 
 ```mermaid
 flowchart TB

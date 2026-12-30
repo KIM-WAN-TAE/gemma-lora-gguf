@@ -28,15 +28,20 @@
 
 봉은사 안내용 대화에서 답변을 만드는 법을 학습하고, 그 결과를 로컬 추론용 파일 하나로 내보냅니다.
 
+[![Gemma 3 · 봉은사 안내 대화에서 로컬 모델까지](docs/architecture/system.ko.svg)](docs/architecture/system.ko.svg)
+
+<details>
+<summary>단계별 동작 설명</summary>
+
 1. **학습 대상 분리** · 질문만 변환한 토큰이 전체 대화의 시작 부분과 일치하는지 확인합니다. 질문 위치의 정답을 `-100`으로 바꾸면 모델은 질문을 읽되 답변에서만 오차를 계산합니다.
 2. **어댑터 학습** · 길이를 제한한 뒤 답변 토큰이 하나도 남지 않은 예시는 버립니다. 남은 대화로 Gemma 3 12B에 붙인 작은 LoRA 가중치를 학습합니다.
 3. **병합과 비교** · 기본 모델에 어댑터를 연결해 바로 추론하거나 두 가중치를 합쳐 독립 모델을 만듭니다. 같은 질문을 양쪽에 넣으면 병합 과정에서 답변이 달라졌는지 확인할 수 있습니다.
 4. **로컬 배포** · 병합한 모델을 F16 GGUF로 변환한 뒤 Q4_K_M으로 양자화합니다. 로컬 실행기는 이 파일을 읽으므로 어댑터를 따로 불러올 필요가 없습니다.
 
-[![Gemma 3 12B | 봉은사 안내 로봇 시스템 구성과 데이터 흐름](docs/architecture/system.svg)](docs/architecture/system.svg)
+</details>
 
 <details>
-<summary>Mermaid 구조도 보기</summary>
+<summary>세부 처리 흐름 보기 · Mermaid</summary>
 
 ```mermaid
 flowchart TB
